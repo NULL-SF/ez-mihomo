@@ -500,7 +500,7 @@ bash ./client.sh terminal
 
 ### 7.2 代理配置
 
-安装 Codex 插件或 CLI 后，打开 `~/.codex/` 目录，`.env` 和 `config.toml` 不保证自动存在：文件不存在就新建，已存在就先备份、再修改原文件。如果设置过 `CODEX_HOME`，改用它指定的目录。以下示例使用端口 `10808`，须与本机的 `config/ports/listening.port` 一致；使用前确认 ezm-client 混合代理入口已经启动。
+安装 Codex 插件或 CLI 后，打开 `~/.codex/` 目录（若不存在，先执行 `mkdir -p ~/.codex` 创建；如果设置过 `CODEX_HOME`，路径和命令中的目录均以其指定目录为准）。目录下 `.env` 和 `config.toml` 不保证自动存在：文件不存在就新建，已存在就先备份、再修改原文件。以下示例使用端口 `10808`，须与本机的 `config/ports/listening.port` 一致；使用前确认 ezm-client 混合代理入口已经启动。
 
 `~/.codex/.env`：若不存在，新建并写入以下八行；若已存在，将同名变量的值改为以下内容，缺少的变量再补上。每个变量只保留一条，其他原有内容保留。
 
