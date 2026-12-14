@@ -380,7 +380,7 @@ select_mode() {
   echo '  5) shadowsocks'
   echo '  6) tuic'
   echo '  7) anytls'
-  echo '  8) ssh_reverse'
+  echo '  8) ssh_reverse（SSH 反向代理）'
   printf '输入序号或模式名：'
   read -r choice || { echo '已取消，未作更改。'; return 0; }
   case "$choice" in
