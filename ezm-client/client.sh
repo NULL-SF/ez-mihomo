@@ -646,10 +646,10 @@ main() {
     status) status_mihomo ;;
     log)
       echo '选择要查看的日志：'
-      echo '  0) 全部（运行、开机启动、终端自动接入设置）'
-      echo '  1) 运行'
-      echo '  2) 开机启动'
-      echo '  3) 终端自动接入设置'
+      echo '  0) 全部日志（运行、开机启动、终端自动接入设置）'
+      echo '  1) 运行日志'
+      echo '  2) 开机启动日志'
+      echo '  3) 终端自动接入设置日志'
       local choice files=() file
       read -r -p '输入序号 [0]：' choice || { echo '已取消。'; return 0; }
       case "${choice:-0}" in
