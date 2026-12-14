@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 管理 127.0.0.1 上的 SOCKS / HTTP 混合入口，端口见 config/ports/listening.port。
-# node 与 ssh_reverse 共用 mihomo；模式见 config/mode.activate，节点协议见 config/protocol.activate。
+# node 与 ssh_reverse 共用 mihomo；模式见 config/mode.activate，node 线路见 config/protocol.activate。
 # 开机自启写在该用户的 crontab，到点执行 client.sh start，统一走启动准备。
 # 运行操作写入 log/mihomo.log，终端自动接入设置写入 log/terminal.log。询问与 status 只显示在终端。
 set -euo pipefail
@@ -408,7 +408,8 @@ select_mode() {
 select_protocol() {
   local current choice
   current="$(current_profile)"
-  echo "当前配置线路: ${current}（$(core_for "$current")）"
+  echo "当前配置协议: ${current}（$(core_for "$current")）"
+  echo "  0) direct（直连）"
   echo "  1) vless"
   echo "  2) hysteria2"
   echo "  3) vmess"
@@ -416,9 +417,10 @@ select_protocol() {
   echo "  5) shadowsocks"
   echo "  6) tuic"
   echo "  7) anytls"
-  printf '输入序号或线路名：'
+  printf '输入序号或协议名：'
   read -r choice || { echo "已取消，未作更改。"; return 0; }
   case "$choice" in
+    0|direct) choice="direct" ;;
     1|vless) choice="vless" ;;
     2|hysteria2) choice="hysteria2" ;;
     3|vmess) choice="vmess" ;;
@@ -434,7 +436,7 @@ select_protocol() {
   lock_management
   mkdir -p "$ROOT/config"
   _mihomo_write_text "$ACTIVE" "$choice"
-  note "已保存节点协议：${choice}。未启停代理；运行中需执行 restart 生效。"
+  note "已保存协议：${choice}。未启停代理；运行中需执行 restart 生效。"
 }
 
 terminal_enabled() {
@@ -610,8 +612,11 @@ try:
             print('反向转发端口: 运行配置不可用，已拒绝转发')
         print('传输限制: 仅支持 TCP，不支持 UDP。')
     elif sys.argv[3]=='node':
-        protocol={'ss':'shadowsocks'}.get(node.get('type'),node.get('type')) if node else None
-        print(f"运行线路: {protocol}（bin/mihomo_1.19.33）" if protocol else '运行线路: 无可用节点，已拒绝转发')
+        if cfg.get('rules')==['MATCH,DIRECT']:
+            print('运行线路: direct（本机直连，bin/mihomo_1.19.33）')
+        else:
+            protocol={'ss':'shadowsocks'}.get(node.get('type'),node.get('type')) if node else None
+            print(f"运行线路: {protocol}（bin/mihomo_1.19.33）" if protocol else '运行线路: 无可用节点，已拒绝转发')
 except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
     print('运行配置或监听状态不可读')
 PY_STATUS
@@ -640,7 +645,7 @@ usage() {
   restart  关闭监听后按保存的模式与协议再启动，然后报告连接是否正常
   status   查看运行模式、进程 PID、实际监听、开机自启和终端自动接入设置。不写入日志
   test     分别测试 HTTP 和 SOCKS 代理，均访问 Google 和百度，分别显示连接结果和首字节耗时。不改线路，也不启停监听
-  protocol 选择并保存节点协议，不启停代理；restart 后应用
+  protocol 选择并保存协议（0/direct 为直连），不启停代理；restart 后应用
   mode     选择并保存 node / ssh_reverse 模式，不启停代理；restart 后应用。ssh_reverse 仅支持 TCP
   boot     询问后开启或关闭开机自启；开启时准备启动依赖。不启动、不停止当前监听
   terminal 询问后开启或关闭新终端自动接入代理。不开启、不关闭监听

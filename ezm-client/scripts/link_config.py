@@ -1,8 +1,8 @@
-"""Build mihomo JSON from seven share-link formats or a local SSH SOCKS5 upstream."""
+"""Build mihomo JSON for direct routing, seven share-link formats or an SSH SOCKS5 upstream."""
 import base64, json, os, re, sys, uuid
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit, urlencode
-PROTOCOLS=('vless','vmess','hysteria2','trojan','shadowsocks','tuic','anytls')
+PROTOCOLS=('direct','vless','vmess','hysteria2','trojan','shadowsocks','tuic','anytls')
 class LinkError(ValueError):
     pass
 
@@ -267,10 +267,14 @@ def parse_link(profile,link,port=10808):
     except (ValueError,TypeError,KeyError,UnicodeError):raise LinkError('链接字段格式错误') from None
 
 def _parse(profile,link,port):
+    profile={'hy2':'hysteria2','ss':'shadowsocks'}.get(profile,profile)
+    if profile not in PROTOCOLS:raise LinkError('未知协议')
+    if profile=='direct':
+        cfg=config(None,port)
+        cfg['rules']=['MATCH,DIRECT']
+        return cfg
     link=link.strip().lstrip('\ufeff');part=link.split('#',1)[0]
     if not part or any(c.isspace() for c in part) or re.search(r'%(?![0-9a-fA-F]{2})',part):raise LinkError('请提供单条完整链接；空格须 URL 编码')
-    profile={'hy2':'hysteria2','ss':'shadowsocks'}.get(profile,profile)
-    if profile not in PROTOCOLS:raise LinkError('未知线路')
     u=urlsplit(link)
     if profile=='vmess' and u.scheme=='vmess' and '@' not in u.netloc:
         d=json_object(b64(unquote(part.split('://',1)[1])))
@@ -390,7 +394,7 @@ def main():
             cfg=config({'name':'node','type':'socks5','server':'127.0.0.1','port':upstream,'udp':False},os.environ['MIHOMO_PORT'])
             # Unsupported UDP must never fall back to a direct connection.
             cfg['rules']=['NETWORK,UDP,REJECT','MATCH,node']
-        else:cfg=parse_link(os.environ['MIHOMO_PROFILE'],os.environ['MIHOMO_LINK'],os.environ['MIHOMO_PORT'])
+        else:cfg=parse_link(os.environ['MIHOMO_PROFILE'],os.environ.get('MIHOMO_LINK',''),os.environ['MIHOMO_PORT'])
     except LinkError as e:print('[mihomo] '+str(e),file=sys.stderr);return 1
     target=Path(sys.argv[1]);tmp=target.with_name(target.name+f'.{os.getpid()}.tmp')
     try:

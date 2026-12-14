@@ -16,11 +16,11 @@
 
 出口模式写在 `config/mode.activate`，可选 `node`（节点代理）或 `ssh_reverse`（SSH 反向代理）；同一时间只运行一种模式。文件缺失或为空时，启动默认使用并写入 `node`；非法模式名报错。使用 `mode` 选择模式，使用 `protocol` 选择节点协议；两个命令只保存选择，不启停服务。服务未运行时执行 `start`，运行中执行 `restart` 应用修改。
 
-节点模式的当前线路写在 `config/protocol.activate`，可选 `vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic`、`anytls`；同一时间只运行一条。文件缺失或为空时，启动默认使用并写入 `hysteria2`；非法线路名报错，不自动换线路。选择线路使用 `protocol`；修改后，执行 `restart` 生效。SSH 反向代理模式不使用节点链接，也不改变保存的节点协议。
+节点模式的当前线路写在 `config/protocol.activate`，可选 `direct`、`vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic`、`anytls`；同一时间只运行一条。文件缺失或为空时，启动默认使用并写入 `hysteria2`；非法线路名报错，不自动换线路。选择线路使用 `protocol`；修改后，执行 `restart` 生效。SSH 反向代理模式不使用节点链接，也不改变保存的节点协议。
 
 ### 1.2 节点链接
 
-节点链接保存在 `config/links/` 下对应线路的 `.link` 文件中。当前线路的链接改完后，需执行 `restart` 才会生效；其他线路的链接在选择该线路并启动或重启后生效。节点模式下，链接为空、解析失败或核心配置校验失败时，服务仍会监听本机端口，但拒绝转发外部连接。不存在的链接文件会在启动时建成空文件，不会自动填入节点。
+`direct` 无需节点链接；其他协议的节点链接保存在 `config/links/` 下对应线路的 `.link` 文件中。当前线路的链接改完后，需执行 `restart` 才会生效；其他线路的链接在选择该线路并启动或重启后生效。节点链接为空、解析失败或核心配置校验失败时，服务仍会监听本机端口，但拒绝转发外部连接。不存在的链接文件会在启动时建成空文件，不会自动填入节点。
 
 ### 1.3 本机端口
 
@@ -254,7 +254,7 @@ source ./proxy.env
 | `config/mode.activate` | 出口模式：`node` 或 `ssh_reverse`。 | 用 `mode` 命令选择 |
 | `config/ports/ssh_reverse.port` | 本机 SSH 反向转发上游端口，默认 `10809`。 | 需要换上游端口时改 |
 | `config/ports/listening.port` | 本机 SOCKS / HTTP 统一代理端口。 | 需要换端口时改 |
-| `config/protocol.activate` | 当前线路名：`vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic` 或 `anytls`。 | 用 `protocol` 命令选择 |
+| `config/protocol.activate` | 当前线路名：`direct`、`vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic` 或 `anytls`。 | 用 `protocol` 命令选择 |
 | `config/links/vless.link` | VLESS 节点链接，一行。 | 使用或更换 VLESS 时改 |
 | `config/links/vmess.link` | VMess 节点链接，一行。 | 使用或更换 VMess 时改 |
 | `config/links/hysteria2.link` | Hysteria2 节点链接，一行。 | 使用或更换 Hysteria2 时改 |
@@ -279,6 +279,7 @@ source ./proxy.env
 
 | 线路 | 支持的格式 |
 |---|---|
+| direct | 本机直连，无需节点链接。 |
 | Hysteria2 | `hysteria2://密码@服务器:端口?参数` 或 `hy2://`；支持 `用户名:密码` 认证，默认端口 443。端口可写成 `443,1000-2000` 这样的跳跃列表。 |
 | VLESS | `vless://用户ID@服务器:端口?参数`，UUID 和端口必填。 |
 | VMess | `vmess://Base64编码的JSON`（支持标准、URL-safe Base64 及省略末尾 `=`），或 `vmess://用户ID@服务器:端口?参数`。 |
@@ -438,7 +439,7 @@ chmod +x client.sh scripts/*.sh bin/mihomo_1.19.33
 
 **`node` 模式（默认）**
 
-将节点链接填写到 `config/links/协议名.link`，至少填好 `config/protocol.activate` 指定的当前线路，其他线路可稍后再填。若使用本项目服务端，可复制其 `output/links/` 中对应协议的 `.link` 文件到客户端的 `config/links/`。`config/mode.activate` 默认是 `node`，无需另选模式。
+除 `direct` 外，将节点链接填写到 `config/links/协议名.link`，至少填好 `config/protocol.activate` 指定的当前线路，其他线路可稍后再填。若使用本项目服务端，可复制其 `output/links/` 中对应协议的 `.link` 文件到客户端的 `config/links/`。`config/mode.activate` 默认是 `node`，无需另选模式。
 
 **`ssh_reverse` 模式（可选）**
 

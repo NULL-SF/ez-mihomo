@@ -49,7 +49,7 @@ else
     reality) profile=vless ;;
     hy2|hysteria) profile=hysteria2 ;;
     ss) profile=shadowsocks ;;
-    vless|vmess|hysteria2|trojan|shadowsocks|tuic|anytls) ;;
+    direct|vless|vmess|hysteria2|trojan|shadowsocks|tuic|anytls) ;;
     *) echo '当前线路名称无效' >&2; exit 1 ;;
   esac
   _mihomo_write_text "$ACTIVE" "$profile"
@@ -67,6 +67,8 @@ export MIHOMO_ROOT="$ROOT" MIHOMO_PROFILE="$profile" MIHOMO_PORT="$PROXY_PORT"
 if [[ "$mode" == ssh_reverse ]]; then
   MIHOMO_LINK="$reverse_port"
   printf '[mihomo] 反向转发端口: 127.0.0.1:%s（仅支持 TCP）。\n' "$reverse_port" >&2
+elif [[ "$profile" == direct ]]; then
+  MIHOMO_LINK=''
 else
   MIHOMO_LINK="$(cat -- "$ROOT/config/links/$profile.link")"
 fi
