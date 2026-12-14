@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 管理 127.0.0.1 上的 SOCKS / HTTP 混合入口，端口见 config/ports/listening.port。
-# node 与 ssh_reverse 共用 mihomo；模式见 config/mode.activate，node 线路见 config/protocol.activate。
+# 所有出口共用 mihomo；当前模式见 config/mode.activate。
 # 开机自启写在该用户的 crontab，到点执行 client.sh start，统一走启动准备。
 # 运行操作写入 log/mihomo.log，终端自动接入设置写入 log/terminal.log。询问与 status 只显示在终端。
 set -euo pipefail
@@ -24,14 +24,13 @@ trap client_restore_access EXIT
 case "${1:-}" in
   start) client_dependencies start-check ;;
   restart) client_dependencies stop ;;
-  protocol|mode) client_dependencies selection ;;
+  mode) client_dependencies selection ;;
   stop) client_dependencies stop ;;
   status|test|terminal|log) client_dependencies "$1" ;;
   boot) client_dependencies boot-control ;;
   __write_proxychains) client_dependencies proxychains >&2 ;;
   ''|help|-h|--help) client_dependencies help ;;
 esac
-ACTIVE="${ROOT}/config/protocol.activate"
 PIDFILE="${ROOT}/runtime/mihomo.pid"
 LOG="${ROOT}/log/mihomo.log"
 BOOT_LOG="${ROOT}/log/boot.log"
@@ -114,21 +113,6 @@ note() {
   printf '%s\n' "$*"
   mkdir -p "${ROOT}/log"
   printf '%s [mihomo] %s\n' "$(date '+%Y/%m/%d %H:%M:%S')" "$*" >> "$logfile"
-}
-
-current_profile() {
-  local name=""
-  if [[ -r "$ACTIVE" ]]; then
-    name="$(tr -d '[:space:]' < "$ACTIVE")"
-  fi
-  # 旧文件里可能写过这些简称。
-  [[ "$name" == "reality" ]] && name="vless"
-  [[ "$name" == "hy2" || "$name" == "hysteria" ]] && name="hysteria2"
-  printf '%s\n' "${name:-hysteria2}"
-}
-
-core_for() {
-  printf '%s\n' "bin/mihomo_1.19.33"
 }
 
 own_listener() {
@@ -259,11 +243,9 @@ start_proxy() {
         note "启动失败：混合代理入口被其他进程占用。"
         return 1
       fi
+      note "已启动。模式 ${selected}（bin/mihomo_1.19.33），监听 127.0.0.1:${PROXY_PORT}（SOCKS / HTTP 混合代理）。"
       if [[ "$selected" == ssh_reverse ]]; then
-        note "已启动。模式 ssh_reverse，监听 127.0.0.1:${PROXY_PORT}（SOCKS / HTTP 混合代理）。"
         note "反向转发端口: 127.0.0.1:$reverse_port（仅支持 TCP）。"
-      else
-        note "已启动。线路 $(current_profile)（$(core_for "$(current_profile)")），监听 127.0.0.1:${PROXY_PORT}（SOCKS / HTTP 混合代理）。"
       fi
       sync_proxychains || return 1
       FRESH_START=1
@@ -378,19 +360,39 @@ running_mode() {
   if [[ -r "$ROOT/runtime/mode.running" ]]; then
     value="$(tr -d '[:space:]' < "$ROOT/runtime/mode.running")"
   fi
-  case "$value" in node|ssh_reverse) echo "$value" ;; *) echo 未知 ;; esac
+  case "$value" in
+    direct|vless|hysteria2|vmess|trojan|shadowsocks|tuic|anytls|ssh_reverse) echo "$value" ;;
+    *) echo 未知 ;;
+  esac
 }
 
 select_mode() {
-  local choice
-  echo "当前配置模式: $(_mihomo_load_mode "$ROOT")"
-  echo '  1) node'
-  echo '  2) ssh_reverse'
+  local choice current
+  if ! current="$(_mihomo_load_mode "$ROOT")"; then
+    current=无效
+  fi
+  echo "当前配置模式: ${current}（bin/mihomo_1.19.33）"
+  echo '  0) direct（直连）'
+  echo '  1) vless'
+  echo '  2) hysteria2'
+  echo '  3) vmess'
+  echo '  4) trojan'
+  echo '  5) shadowsocks'
+  echo '  6) tuic'
+  echo '  7) anytls'
+  echo '  8) ssh_reverse'
   printf '输入序号或模式名：'
   read -r choice || { echo '已取消，未作更改。'; return 0; }
   case "$choice" in
-    1|node) choice=node ;;
-    2|ssh_reverse) choice=ssh_reverse ;;
+    0|direct) choice=direct ;;
+    1|vless) choice=vless ;;
+    2|hysteria2) choice=hysteria2 ;;
+    3|vmess) choice=vmess ;;
+    4|trojan) choice=trojan ;;
+    5|shadowsocks|ss) choice=shadowsocks ;;
+    6|tuic) choice=tuic ;;
+    7|anytls) choice=anytls ;;
+    8|ssh_reverse) choice=ssh_reverse ;;
     *) echo '已取消，未作更改。'; return 1 ;;
   esac
   lock_management
@@ -403,40 +405,6 @@ select_mode() {
   fi
   _mihomo_write_text "$ROOT/config/mode.activate" "$choice"
   note "已保存模式：$choice。未启停代理；运行中需执行 restart 生效。"
-}
-
-select_protocol() {
-  local current choice
-  current="$(current_profile)"
-  echo "当前配置协议: ${current}（$(core_for "$current")）"
-  echo "  0) direct（直连）"
-  echo "  1) vless"
-  echo "  2) hysteria2"
-  echo "  3) vmess"
-  echo "  4) trojan"
-  echo "  5) shadowsocks"
-  echo "  6) tuic"
-  echo "  7) anytls"
-  printf '输入序号或协议名：'
-  read -r choice || { echo "已取消，未作更改。"; return 0; }
-  case "$choice" in
-    0|direct) choice="direct" ;;
-    1|vless) choice="vless" ;;
-    2|hysteria2) choice="hysteria2" ;;
-    3|vmess) choice="vmess" ;;
-    4|trojan) choice="trojan" ;;
-    5|shadowsocks|ss) choice="shadowsocks" ;;
-    6|tuic) choice="tuic" ;;
-    7|anytls) choice="anytls" ;;
-    *)
-      echo "已取消，未作更改。"
-      return 1
-      ;;
-  esac
-  lock_management
-  mkdir -p "$ROOT/config"
-  _mihomo_write_text "$ACTIVE" "$choice"
-  note "已保存协议：${choice}。未启停代理；运行中需执行 restart 生效。"
 }
 
 terminal_enabled() {
@@ -611,7 +579,7 @@ try:
         else:
             print('反向转发端口: 运行配置不可用，已拒绝转发')
         print('传输限制: 仅支持 TCP，不支持 UDP。')
-    elif sys.argv[3]=='node':
+    else:
         if cfg.get('rules')==['MATCH,DIRECT']:
             print('运行线路: direct（本机直连，bin/mihomo_1.19.33）')
         else:
@@ -642,11 +610,10 @@ usage() {
 
   start    按保存的模式和配置启动。已运行时报告运行模式，不重复启动。启动后保持后台运行
   stop     停止本项目核心及混合代理入口。依赖该代理的程序随即无法经该代理出网
-  restart  关闭监听后按保存的模式与协议再启动，然后报告连接是否正常
+  restart  关闭监听后按保存的模式再启动，然后报告连接是否正常
   status   查看运行模式、进程 PID、实际监听、开机自启和终端自动接入设置。不写入日志
   test     分别测试 HTTP 和 SOCKS 代理，均访问 Google 和百度，分别显示连接结果和首字节耗时。不改线路，也不启停监听
-  protocol 选择并保存协议（0/direct 为直连），不启停代理；restart 后应用
-  mode     选择并保存 node / ssh_reverse 模式，不启停代理；restart 后应用。ssh_reverse 仅支持 TCP
+  mode     选择并保存出网模式，不启停代理；restart 后应用。ssh_reverse 仅支持 TCP
   boot     询问后开启或关闭开机自启；开启时准备启动依赖。不启动、不停止当前监听
   terminal 询问后开启或关闭新终端自动接入代理。不开启、不关闭监听
   log      菜单查看运行、开机启动和终端自动接入设置日志
@@ -673,7 +640,6 @@ main() {
       report_connection || true
       ;;
     test) report_connection ;;
-    protocol) select_protocol ;;
     mode) select_mode ;;
     boot) boot_mihomo ;;
     terminal) terminal_mihomo ;;
@@ -702,6 +668,7 @@ main() {
       ;;
     __write_proxychains) lock_management; ensure_port; _mihomo_check_running_ports "$ROOT" "$PROXY_PORT"; sync_proxychains; printf '%s\n' "$PROXY_PORT" ;;
     *)
+      printf '未知命令：%s。执行 help 查看用法。\n' "$1" >&2
       usage
       exit 1
       ;;

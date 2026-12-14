@@ -170,9 +170,9 @@ _mihomo_load_mode() {
   fi
   [[ ! -r "$file" ]] || value="$(tr -d '[:space:]' < "$file")"
   case "$value" in
-    '') value=node ;;
-    node|ssh_reverse) ;;
-    *) echo '模式配置无效，应为 node 或 ssh_reverse。' >&2; return 1 ;;
+    '') value=hysteria2 ;;
+    direct|vless|hysteria2|vmess|trojan|shadowsocks|tuic|anytls|ssh_reverse) ;;
+    *) echo '模式配置无效，应为 direct、vless、hysteria2、vmess、trojan、shadowsocks、tuic、anytls 或 ssh_reverse。' >&2; return 1 ;;
   esac
   printf '%s\n' "$value"
 }

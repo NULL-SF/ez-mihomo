@@ -12,7 +12,6 @@ source "$ROOT/scripts/dependencies.sh"
 if [[ "${1:-}" != --managed ]]; then client_dependencies service; fi
 CORE="${ROOT}/bin/mihomo_1.19.33"
 CONFIG="$ROOT/runtime/mihomo.json"
-ACTIVE="$ROOT/config/protocol.activate"
 umask 077
 [[ -x "$CORE" ]] || { echo '缺少仓库自带的 bin/mihomo_1.19.33，请重新获取完整项目' >&2; exit 1; }
 mkdir -p "$ROOT/runtime" "$ROOT/config/links"
@@ -41,36 +40,24 @@ if [[ "$mode" == ssh_reverse ]]; then
   reverse_port="$(_mihomo_reverse_port "$ROOT")"
   [[ "$reverse_port" != "$PROXY_PORT" ]] || { echo 'SSH 转发端口不能与代理入口相同。' >&2; exit 1; }
   _mihomo_write_text "$ROOT/config/ports/ssh_reverse.port" "$reverse_port"
-  profile=ssh_reverse
-else
-  profile="$(tr -d '[:space:]' < "$ACTIVE" 2>/dev/null || true)"
-  case "$profile" in
-    '') profile=hysteria2 ;;
-    reality) profile=vless ;;
-    hy2|hysteria) profile=hysteria2 ;;
-    ss) profile=shadowsocks ;;
-    direct|vless|vmess|hysteria2|trojan|shadowsocks|tuic|anytls) ;;
-    *) echo '当前线路名称无效' >&2; exit 1 ;;
-  esac
-  _mihomo_write_text "$ACTIVE" "$profile"
 fi
 _mihomo_check_available_ports "$ROOT" "$PROXY_PORT"
 _mihomo_write_text "$ROOT/runtime/mihomo.pid" "$$"
 trap 'rm -f "$ROOT/runtime/mihomo.pid"' EXIT
-if [[ "$mode" == node ]]; then
+if [[ "$mode" != ssh_reverse ]]; then
   for _ in $(seq 1 30); do
     if ip route show default 2>/dev/null | grep . >/dev/null; then break; fi
     sleep 1
   done
 fi
-export MIHOMO_ROOT="$ROOT" MIHOMO_PROFILE="$profile" MIHOMO_PORT="$PROXY_PORT"
+export MIHOMO_ROOT="$ROOT" MIHOMO_PROFILE="$mode" MIHOMO_PORT="$PROXY_PORT"
 if [[ "$mode" == ssh_reverse ]]; then
   MIHOMO_LINK="$reverse_port"
   printf '[mihomo] 反向转发端口: 127.0.0.1:%s（仅支持 TCP）。\n' "$reverse_port" >&2
-elif [[ "$profile" == direct ]]; then
+elif [[ "$mode" == direct ]]; then
   MIHOMO_LINK=''
 else
-  MIHOMO_LINK="$(cat -- "$ROOT/config/links/$profile.link")"
+  MIHOMO_LINK="$(cat -- "$ROOT/config/links/$mode.link")"
 fi
 export MIHOMO_LINK
 reject_config() {
@@ -104,11 +91,7 @@ fi
 # Credentials are only needed for parsing, not as exported process environment.
 unset MIHOMO_LINK MIHOMO_PROFILE MIHOMO_PORT MIHOMO_ROOT
 _mihomo_write_text "$ROOT/runtime/mode.running" "$mode"
-if [[ "$mode" == ssh_reverse ]]; then
-  printf '[mihomo] 启动模式 ssh_reverse，混合入口 127.0.0.1:%s。\n' "$PROXY_PORT" >&2
-else
-  printf '[mihomo] 启动线路 %s，混合入口 127.0.0.1:%s。\n' "$profile" "$PROXY_PORT" >&2
-fi
+printf '[mihomo] 启动模式 %s，混合入口 127.0.0.1:%s。\n' "$mode" "$PROXY_PORT" >&2
 if [[ "$STARTUP_LOCK" == 1 ]]; then exec 8>&-; fi
 python3 "$ROOT/scripts/permissions.py"
 exec "$CORE" -d "$ROOT/runtime" -f "$CONFIG"

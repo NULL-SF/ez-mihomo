@@ -6,21 +6,19 @@
 
 ---
 
-本项目由同一个 mihomo 进程在 `127.0.0.1` 提供 SOCKS / HTTP 混合代理入口，同一端口自动识别协议，使用当前选定出口。项目自带 mihomo 1.19.33，仅支持 Linux x86_64。流量从当前节点或 SSH 反向转发上游发出，不配置分流；`ping` 不走此代理。
+本项目由同一个 mihomo 进程在 `127.0.0.1` 提供 SOCKS / HTTP 混合代理入口，同一端口自动识别协议，使用当前选定出口。项目自带 mihomo 1.19.33，仅支持 Linux x86_64。流量从本机网络、当前节点或 SSH 反向转发上游发出，不配置分流；`ping` 不走此代理。
 
 如需快速部署使用，可直接跳到[迁移与部署](#6-迁移与部署)。
 
 ## 1 基本配置
 
-### 1.1 当前模式与线路
+### 1.1 当前模式
 
-出口模式写在 `config/mode.activate`，可选 `node`（节点代理）或 `ssh_reverse`（SSH 反向代理）；同一时间只运行一种模式。文件缺失或为空时，启动默认使用并写入 `node`；非法模式名报错。使用 `mode` 选择模式，使用 `protocol` 选择节点协议；两个命令只保存选择，不启停服务。服务未运行时执行 `start`，运行中执行 `restart` 应用修改。
-
-节点模式的当前线路写在 `config/protocol.activate`，可选 `direct`、`vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic`、`anytls`；同一时间只运行一条。文件缺失或为空时，启动默认使用并写入 `hysteria2`；非法线路名报错，不自动换线路。选择线路使用 `protocol`；修改后，执行 `restart` 生效。SSH 反向代理模式不使用节点链接，也不改变保存的节点协议。
+当前出网模式写在 `config/mode.activate`，可选 `direct`（本机直连）、`vless`、`hysteria2`、`vmess`、`trojan`、`shadowsocks`、`tuic`、`anytls` 或 `ssh_reverse`（SSH 反向代理）；同一时间只运行一种模式。文件缺失或为空时，启动默认使用并写入 `hysteria2`；非法模式名报错，不自动换模式。使用 `mode` 选择并保存模式，不启停服务。服务未运行时执行 `start`，运行中执行 `restart` 应用修改。
 
 ### 1.2 节点链接
 
-`direct` 无需节点链接；其他协议的节点链接保存在 `config/links/` 下对应线路的 `.link` 文件中。当前线路的链接改完后，需执行 `restart` 才会生效；其他线路的链接在选择该线路并启动或重启后生效。节点链接为空、解析失败或核心配置校验失败时，服务仍会监听本机端口，但拒绝转发外部连接。不存在的链接文件会在启动时建成空文件，不会自动填入节点。
+`direct`、`ssh_reverse` 无需节点链接；其他模式的节点链接保存在 `config/links/` 下对应线路的 `.link` 文件中。当前线路的链接改完后，需执行 `restart` 才会生效；其他线路的链接在选择该线路并启动或重启后生效。节点链接为空、解析失败或核心配置校验失败时，服务仍会监听本机端口，但拒绝转发外部连接。不存在的链接文件会在启动时建成空文件，不会自动填入节点。
 
 ### 1.3 本机端口
 
@@ -100,7 +98,7 @@ Host 本机名称
 
 SSH 反向代理仅转发 TCP 流量；即使上游代理支持 UDP，本机也无法通过这条隧道代理 UDP 请求。因此此模式不支持依赖 UDP 的功能；UDP 请求会被拒绝，不会回退直连。
 
-SSH 反向代理隧道未建立或已断开时，本机 ezm-client 仍可运行，但无法通过该隧道转发请求，也不会自动切换为直连或节点模式。隧道恢复后，新请求可正常转发。
+SSH 反向代理隧道未建立或已断开时，本机 ezm-client 仍可运行，但无法通过该隧道转发请求，也不会自动切换到其他模式。隧道恢复后，新请求可正常转发。
 
 ## 2 代理架构
 
@@ -156,10 +154,12 @@ flowchart TB
     PC --> MIX
     PROXYCONFIG --> MIX
 
-    subgraph OUT["出口模式（二选一）"]
-        NODE["node：<br/>远端代理节点"]
+    subgraph OUT["出口模式（选择一种）"]
+        DIRECT["direct：<br/>本机网络直连"]
+        NODE["vless / hysteria2 / vmess / trojan<br/>shadowsocks / tuic / anytls：<br/>远端代理节点"]
         SSH["ssh_reverse：<br/>SSH 上游连接主机"]
     end
+    MIX --> DIRECT
     MIX --> NODE
     MIX --> SSH
 
@@ -197,8 +197,7 @@ source ./proxy.env
 | `bash ./client.sh start` | 按保存的模式和配置在后台启动 SOCKS / HTTP 混合代理入口，并检查连接。服务已运行时只报告已运行及实际运行模式，不重复启动，也不加载配置修改。启动后保持后台运行。 |
 | `bash ./client.sh stop` | 核验并停止本项目实际运行的进程，不依赖当前模式、协议或端口配置；使用该代理的连接会断开。 |
 | `bash ./client.sh restart` | 停止服务，再按保存的模式和配置启动，并检查连接。 |
-| `bash ./client.sh mode` | 选择并保存 `node` 或 `ssh_reverse`，不启停服务。 |
-| `bash ./client.sh protocol` | 选择并保存节点协议，不启停服务；SSH 反向代理模式下只更新节点协议配置。 |
+| `bash ./client.sh mode` | 选择并保存出网模式，不启停服务。 |
 
 `stop`、`restart` 会中断现有代理连接，执行前请看文首的 Agent 警告。
 
@@ -210,7 +209,7 @@ source ./proxy.env
 | `bash ./client.sh test` | 分别测试 HTTP 和 SOCKS 代理，均访问 `https://www.google.com` 和 `https://www.baidu.com`，分别显示连接结果和首字节耗时；任一项测试失败，命令返回失败。不改线路，也不启停监听。 |
 | `bash ./client.sh log` | 菜单选择运行、开机启动或终端自动接入设置日志，回车默认全部；按 `Ctrl+C` 退出查看。 |
 
-**端口监听不等于出口可用。** `start` 新启动服务，以及 `restart` 后，都会执行与 `test` 相同的连接检查。每项请求正常完成且最终返回 HTTP 200 才算成功。单个站点失败不代表所有目标都不可达，以各项结果为准。节点模式与 SSH 反向代理模式使用同一测试标准；SSH 反向代理模式的测试只验证 TCP 出网。需要在脚本中用退出码判断联网是否成功时，使用 `test`；`start`、`restart` 的联网检查失败不会自动停止已启动的服务，也不会因此返回失败。
+**端口监听不等于出口可用。** `start` 新启动服务，以及 `restart` 后，都会执行与 `test` 相同的连接检查。每项请求正常完成且最终返回 HTTP 200 才算成功。单个站点失败不代表所有目标都不可达，以各项结果为准。各模式使用同一测试标准；SSH 反向代理模式的测试只验证 TCP 出网。需要在脚本中用退出码判断联网是否成功时，使用 `test`；`start`、`restart` 的联网检查失败不会自动停止已启动的服务，也不会因此返回失败。
 
 首字节耗时表示响应延迟，不是节点 RTT 或下载速度。请求失败时显示“未测得”，详细原因写入日志。
 
@@ -238,7 +237,7 @@ source ./proxy.env
 
 ## 4 项目文件与目录
 
-下表的路径均相对于本项目目录。**一般只需要修改 `config/` 下的端口、出口模式、节点协议和节点链接**；运行文件及自动生成的文件不要手改。
+下表的路径均相对于本项目目录。**一般只需要修改 `config/` 下的端口、出网模式和节点链接**；运行文件及自动生成的文件不要手改。
 
 项目文件由安装用户管理，可直接读写。
 
@@ -251,10 +250,9 @@ source ./proxy.env
 | `scripts/link_config.py` | 节点链接解析和运行配置生成。 | 不改 |
 | `scripts/terminal-env.sh` | 管理脚本和终端代理共用的环境及端口处理函数。 | 不改 |
 | `bin/mihomo_1.19.33` | [MetaCubeX/mihomo v1.19.33 官方发行](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.33)的核心程序。 | 不改 |
-| `config/mode.activate` | 出口模式：`node` 或 `ssh_reverse`。 | 用 `mode` 命令选择 |
+| `config/mode.activate` | 当前出网模式，选项见 1.1。 | 用 `mode` 命令选择 |
 | `config/ports/ssh_reverse.port` | 本机 SSH 反向转发上游端口，默认 `10809`。 | 需要换上游端口时改 |
 | `config/ports/listening.port` | 本机 SOCKS / HTTP 统一代理端口。 | 需要换端口时改 |
-| `config/protocol.activate` | 当前线路名：`direct`、`vless`、`vmess`、`hysteria2`、`trojan`、`shadowsocks`、`tuic` 或 `anytls`。 | 用 `protocol` 命令选择 |
 | `config/links/vless.link` | VLESS 节点链接，一行。 | 使用或更换 VLESS 时改 |
 | `config/links/vmess.link` | VMess 节点链接，一行。 | 使用或更换 VMess 时改 |
 | `config/links/hysteria2.link` | Hysteria2 节点链接，一行。 | 使用或更换 Hysteria2 时改 |
@@ -264,7 +262,7 @@ source ./proxy.env
 | `config/links/anytls.link` | AnyTLS 节点链接，一行。 | 使用或更换 AnyTLS 时改 |
 | `proxy.env`、`lib/libproxychains4.so` | 当前终端接入代理的脚本和库。 | 不改，按上节命令使用 |
 | `runtime/` | 运行中的配置、`mihomo.pid` 和 `mode.running`，可能含节点凭据；代理运行时需要它。 | 不改；迁移时不需复制旧内容 |
-| `log/mihomo.log` | 两种模式共用的运行日志，记录启停、配置选择、连接测试及核心错误。 | 用 `log` 查看 |
+| `log/mihomo.log` | 各模式共用的运行日志，记录启停、配置选择、连接测试及核心错误。 | 用 `log` 查看 |
 | `log/boot.log` | 开机启动时的输出和错误。 | 用 `log` 查看 |
 | `log/terminal.log` | 终端自动接入设置的开启、关闭及设置失败记录。 | 用 `log` 查看 |
 | `config/terminal.on` | 终端自动接入功能的持久标记文件。 | 不改；用 `terminal` 命令设置 |
@@ -279,7 +277,6 @@ source ./proxy.env
 
 | 线路 | 支持的格式 |
 |---|---|
-| direct | 本机直连，无需节点链接。 |
 | Hysteria2 | `hysteria2://密码@服务器:端口?参数` 或 `hy2://`；支持 `用户名:密码` 认证，默认端口 443。端口可写成 `443,1000-2000` 这样的跳跃列表。 |
 | VLESS | `vless://用户ID@服务器:端口?参数`，UUID 和端口必填。 |
 | VMess | `vmess://Base64编码的JSON`（支持标准、URL-safe Base64 及省略末尾 `=`），或 `vmess://用户ID@服务器:端口?参数`。 |
@@ -437,25 +434,29 @@ cd ezm-client
 chmod +x client.sh scripts/*.sh bin/mihomo_1.19.33
 ```
 
-**`node` 模式（默认）**
+**节点模式**
 
-除 `direct` 外，将节点链接填写到 `config/links/协议名.link`，至少填好 `config/protocol.activate` 指定的当前线路，其他线路可稍后再填。若使用本项目服务端，可复制其 `output/links/` 中对应协议的 `.link` 文件到客户端的 `config/links/`。`config/mode.activate` 默认是 `node`，无需另选模式。
+使用 `mode` 选择节点协议（默认 `hysteria2`），将节点链接填写到 `config/links/协议名.link`，至少填好当前模式对应的链接，其他线路可稍后再填。若使用本项目服务端，可复制其 `output/links/` 中对应协议的 `.link` 文件到客户端的 `config/links/`。
+
+**`direct` 模式（直连）**
+
+使用 `mode` 选择 `direct`，通过本机网络出网，无需填写节点链接。
 
 **`ssh_reverse` 模式（可选）**
 
 如需将流量交给 SSH 反向隧道转发，在 `config/mode.activate` 中填写 `ssh_reverse`，并在 `config/ports/ssh_reverse.port` 中填写本机的反向转发端口（如 `10809`）。SSH 上游连接主机的隧道配置见[1.4 SSH 反向代理](#14-ssh-反向代理)。此模式不需要填写节点链接，仅支持 TCP。
 
-也可执行 `bash ./client.sh mode`，在菜单中输入 `2`、回车，保存为 `ssh_reverse`；该命令只保存选择，不启动服务。模式保存后，无需每次启动都重新选择。
+也可执行 `bash ./client.sh mode`，在菜单中输入 `8` 或 `ssh_reverse`、回车，保存为 `ssh_reverse`；该命令只保存选择，不启动服务。模式保存后，无需每次启动都重新选择。
 
 **启动服务**
 
-确认 `config/ports/listening.port` 后启动服务，两种模式使用同一个命令：
+确认 `config/ports/listening.port` 后启动服务，各模式使用同一个命令：
 
 ```bash
 bash ./client.sh start
 ```
 
-若服务已运行，修改配置后执行 `restart` 生效；重复执行 `start` 不会切换运行模式。两种模式使用相同的终端接入方式。
+若服务已运行，修改配置后执行 `restart` 生效；重复执行 `start` 不会切换运行模式。各模式使用相同的终端接入方式。
 
 **开机自启（可选）**
 
