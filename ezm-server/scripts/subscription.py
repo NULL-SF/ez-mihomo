@@ -19,6 +19,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 sys.dont_write_bytecode = True
+from event_log import event
 from service import ROOT, SPECS, command, identity, owned, state_file, stop, user_config_access, write_state
 from outbound import atomic_write
 from ports import SUBSCRIPTION_PORT, load as load_ports
@@ -337,7 +338,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         # Never log request paths or tokens, including malformed requests.
-        print('订阅请求处理失败', file=sys.stderr, flush=True)
+        event('订阅请求处理失败', file=sys.stderr, flush=True)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -418,4 +419,5 @@ if __name__ == '__main__':
             raise ValueError('未知订阅管理命令')
     except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
         # Avoid rendering configuration contents (including tokens/passwords).
-        sys.exit('订阅操作失败：' + str(error))
+        event('订阅操作失败：' + str(error), file=sys.stderr)
+        sys.exit(1)

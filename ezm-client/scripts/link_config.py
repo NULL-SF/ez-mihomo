@@ -1,6 +1,7 @@
 """Build mihomo JSON for direct routing, seven share-link formats or an SSH SOCKS5 upstream."""
 import base64, json, os, re, sys, uuid
 from pathlib import Path
+from datetime import datetime
 from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit, urlencode
 PROTOCOLS=('direct','vless','vmess','hysteria2','trojan','shadowsocks','tuic','anytls')
 class LinkError(ValueError):
@@ -395,7 +396,7 @@ def main():
             # Unsupported UDP must never fall back to a direct connection.
             cfg['rules']=['NETWORK,UDP,REJECT','MATCH,node']
         else:cfg=parse_link(os.environ['MIHOMO_PROFILE'],os.environ.get('MIHOMO_LINK',''),os.environ['MIHOMO_PORT'])
-    except LinkError as e:print('[mihomo] '+str(e),file=sys.stderr);return 1
+    except LinkError as e:print(f'{datetime.now():%Y-%m-%d %H:%M:%S} [mihomo] '+str(e),file=sys.stderr);return 1
     target=Path(sys.argv[1]);tmp=target.with_name(target.name+f'.{os.getpid()}.tmp')
     try:
         with open(tmp,'x',opener=lambda p,f:os.open(p,f,0o600)) as stream:json.dump(cfg,stream,indent=2);stream.write('\n')

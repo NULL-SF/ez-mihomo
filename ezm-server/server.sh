@@ -83,7 +83,7 @@ import shlex,sys
 root=sys.argv[1]
 if '\n' in root or '\r' in root:sys.exit('项目路径含换行符，无法登记 crontab。')
 q=shlex.quote
-line='@reboot sleep 20; mkdir -p '+q(root+'/log')+'; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash '+q(root+'/server.sh')+' start >> '+q(root+'/log/boot.log')+' 2>&1 < /dev/null # ezm-server-proxy-boot'
+line='@reboot sleep 20; mkdir -p '+q(root+'/log')+'; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash '+q(root+'/scripts/boot-log.sh')+' >> '+q(root+'/log/boot.log')+' 2>&1 < /dev/null # ezm-server-proxy-boot'
 print(line.replace('%',r'\%'))
 PYCRON
 )" || return 1

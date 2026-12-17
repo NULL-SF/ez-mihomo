@@ -13,6 +13,9 @@ if [[ "${1:-}" != --managed ]]; then client_dependencies service; fi
 CORE="${ROOT}/bin/mihomo_1.19.33"
 CONFIG="$ROOT/runtime/mihomo.json"
 umask 077
+service_note() {
+  printf '%s [mihomo] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2
+}
 [[ -x "$CORE" ]] || { echo '缺少仓库自带的 bin/mihomo_1.19.33，请重新获取完整项目' >&2; exit 1; }
 mkdir -p "$ROOT/runtime" "$ROOT/config/links"
 # The interactive start already holds management.lock while waiting for readiness.
@@ -53,7 +56,7 @@ fi
 export MIHOMO_ROOT="$ROOT" MIHOMO_PROFILE="$mode" MIHOMO_PORT="$PROXY_PORT"
 if [[ "$mode" == ssh_reverse ]]; then
   MIHOMO_LINK="$reverse_port"
-  printf '[mihomo] 反向转发端口: 127.0.0.1:%s（仅支持 TCP）。\n' "$reverse_port" >&2
+  service_note "反向转发端口: 127.0.0.1:$reverse_port（仅支持 TCP）。"
 elif [[ "$mode" == direct ]]; then
   MIHOMO_LINK=''
 else
@@ -69,7 +72,7 @@ from link_config import config
 p=Path(sys.argv[3]);t=p.with_name(p.name+f'.{os.getpid()}.tmp')
 t.write_text(json.dumps(config(None,sys.argv[2]))+'\n');t.chmod(0o600);t.replace(p)
 PY
-  echo '[mihomo] 出口配置不可用，保留混合入口并拒绝转发。' >&2
+  service_note '出口配置不可用，保留混合入口并拒绝转发。'
 }
 if ! python3 "$ROOT/scripts/link_config.py" "$CONFIG"; then reject_config; fi
 # QUIC outbounds may build their TLS pools before mihomo applies global custom CAs.
@@ -85,13 +88,13 @@ p=Path(sys.argv[2]);p.write_text(base+'\n'+'\n'.join(certs));p.chmod(0o600)
 PY_CA
 then export SSL_CERT_FILE="$ROOT/runtime/ca-bundle.pem"; fi
 if ! "$CORE" -t -d "$ROOT/runtime" -f "$CONFIG" > "$ROOT/runtime/config-check.log" 2>&1; then
-  echo '[mihomo] 核心配置校验失败，保留混合入口并拒绝转发。' >&2
+  service_note '核心配置校验失败，保留混合入口并拒绝转发。'
   reject_config
 fi
 # Credentials are only needed for parsing, not as exported process environment.
 unset MIHOMO_LINK MIHOMO_PROFILE MIHOMO_PORT MIHOMO_ROOT
 _mihomo_write_text "$ROOT/runtime/mode.running" "$mode"
-printf '[mihomo] 启动模式 %s，混合入口 127.0.0.1:%s。\n' "$mode" "$PROXY_PORT" >&2
+service_note "启动模式 $mode，混合入口 127.0.0.1:$PROXY_PORT。"
 if [[ "$STARTUP_LOCK" == 1 ]]; then exec 8>&-; fi
 python3 "$ROOT/scripts/permissions.py"
 exec "$CORE" -d "$ROOT/runtime" -f "$CONFIG"

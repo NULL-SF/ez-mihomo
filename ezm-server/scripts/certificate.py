@@ -24,6 +24,7 @@ import tempfile
 import urllib.request
 
 sys.dont_write_bytecode = True
+from event_log import event
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / 'runtime/certs'
 CONFIG = HOME / 'config'
@@ -113,7 +114,7 @@ def ensure_cron():
     if os.geteuid() != 0:
         raise ValueError('cron 缺失或未运行，请由 root 执行 start 或 boot 自动安装启用。')
     if not installed:
-        print('缺少 cron，正在安装系统定时任务服务。', flush=True)
+        event('缺少 cron，正在安装系统定时任务服务。', flush=True)
         env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
         if shutil.which('apt-get'):
             run(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'update'], env=env)
@@ -167,7 +168,7 @@ def tool():
     if not usable:
         if venv.exists():
             shutil.rmtree(venv)
-        print('在项目运行目录安装 Certbot ' + CERTBOT_VERSION + '，不修改系统 Python。', flush=True)
+        event('在项目运行目录安装 Certbot ' + CERTBOT_VERSION + '，不修改系统 Python。', flush=True)
         run(['bash', '-c', 'source "$1"; PYTHON="$2"; prepare_python_venv',
              'bash', ROOT / 'scripts/dependencies.sh', sys.executable])
         run([sys.executable, '-m', 'venv', '--without-pip', venv])
@@ -214,7 +215,7 @@ def validate(cert, key, seconds=3600):
 
 def verify_source():
     validate(LIVE / 'fullchain.pem', LIVE / 'privkey.pem')
-    print('证书和私钥校验通过。', flush=True)
+    event('证书和私钥校验通过。', flush=True)
 
 
 def set_check_schedule():
@@ -239,9 +240,9 @@ def set_check_schedule():
 def schedule():
     ensure_cron()
     if not set_check_schedule():
-        print('证书自动续期未启用，未登记检查任务。', flush=True)
+        event('证书自动续期未启用，未登记检查任务。', flush=True)
         return
-    print('证书自动检查任务已登记：每小时整点执行。', flush=True)
+    event('证书自动检查任务已登记：每小时整点执行。', flush=True)
 
 
 def issue(identifier, email, config_dir=None):
@@ -287,7 +288,7 @@ def issue(identifier, email, config_dir=None):
     else:
         staged_live = Path(config_dir) / 'live/ezm-node'
         validate(staged_live / 'fullchain.pem', staged_live / 'privkey.pem')
-    print('受信任证书申请成功。', flush=True)
+    event('受信任证书申请成功。', flush=True)
 
 
 def process_tick(pid):
@@ -368,7 +369,7 @@ def pause():
                         run(['crontab', '-r'])
             except (OSError, ValueError, subprocess.SubprocessError) as failure:
                 error = failure
-    print('已停止证书自动续期，现有证书、节点配置和链接凭据保留。', flush=True)
+    event('已停止证书自动续期，现有证书、节点配置和链接凭据保留。', flush=True)
     if error:
         raise ValueError('证书检查已暂停，但未完全停止：' + str(error))
 
@@ -427,7 +428,7 @@ def schedule_retry(error=None, announce=True):
     write_retry_at(deadline)
     scheduled = set_check_schedule()
     if scheduled and announce:
-        print('申请失败，保留每小时整点检查；达到重试时间后再申请。', file=sys.stderr, flush=True)
+        event('申请失败，保留每小时整点检查；达到重试时间后再申请。', file=sys.stderr, flush=True)
         if getattr(error, 'stderr', None):
             print(error.stderr.strip(), file=sys.stderr)
     return scheduled
@@ -540,18 +541,18 @@ def check_certificate(requested=None):
             verify_source()
         if managed and ready(LIVE / 'fullchain.pem', LIVE / 'privkey.pem'):
             finish_check()
-            print('证书剩余有效期超过 48 小时，无需申请新证书。', flush=True)
+            event('证书剩余有效期超过 48 小时，无需申请新证书。', flush=True)
             return
     deadline = retry_at()
     if time.time() < deadline:
-        print('下次允许申请证书的时间：' + str(datetime.fromtimestamp(deadline)), flush=True)
+        event('下次允许申请证书的时间：' + str(datetime.fromtimestamp(deadline)), flush=True)
         return
     try:
         # Persist the cooldown before contacting the CA, including on crashes.
         if not schedule_retry(announce=False) or not (HOME / 'apply.on').is_file():
             return
         if not source_valid or not managed:
-            print('证书、私钥或续期配置缺失、无效，将重新申请；现有节点配置和链接不变。', flush=True)
+            event('证书、私钥或续期配置缺失、无效，将重新申请；现有节点配置和链接不变。', flush=True)
             reissue(requested or identifier())
         else:
             renew()
@@ -572,11 +573,11 @@ def refresh_application_state():
         try:
             fcntl.flock(management, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print('节点管理操作正在执行，本次整点检查跳过。', flush=True)
+            event('节点管理操作正在执行，本次整点检查跳过。', flush=True)
             return False
         if not any(owned(protocol, report_permission=True) for protocol in SPECS):
             (HOME / 'apply.on').unlink(missing_ok=True)
-            print('全部节点核心均未运行，已关闭证书自动续期；执行 start 可恢复。', flush=True)
+            event('全部节点核心均未运行，已关闭证书自动续期；执行 start 可恢复。', flush=True)
         return True
 
 
@@ -606,13 +607,13 @@ def main():
     (ROOT / 'log/certs').mkdir(mode=0o700, parents=True, exist_ok=True)
     with certificate_lock(nonblocking=args.action == 'renew') as lock:
         if lock is None:
-            print('已有证书任务正在执行，本次检查跳过。', flush=True)
+            event('已有证书任务正在执行，本次检查跳过。', flush=True)
             return
         if args.action == 'renew':
             if not marker.is_file():
                 return
             if time.time() < retry_at():
-                print('证书申请仍在等待期，本次整点检查跳过。', flush=True)
+                event('证书申请仍在等待期，本次整点检查跳过。', flush=True)
                 return
             if os.getpgrp() != os.getpid():
                 os.setsid()
@@ -632,7 +633,7 @@ def main():
             except (OSError, ValueError, subprocess.SubprocessError):
                 if not ready(LIVE / 'fullchain.pem', LIVE / 'privkey.pem', 0):
                     raise
-                print('暂时沿用当前有效证书启动；失败与重试情况请查看证书日志。', file=sys.stderr)
+                event('暂时沿用当前有效证书启动；失败与重试情况请查看证书日志。', file=sys.stderr)
             if not ready(LIVE / 'fullchain.pem', LIVE / 'privkey.pem', 0):
                 raise ValueError('当前证书不可用，请稍后重新执行 start。')
         else:
@@ -644,11 +645,12 @@ if __name__ == '__main__':
     try:
         main()
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        sys.exit('证书操作失败：' + str(error))
+        event('证书操作失败：' + str(error), file=sys.stderr)
+        sys.exit(1)
     finally:
         try:
             sys.path.insert(0, str(ROOT / 'scripts'))
             from service import information_access
             information_access()
         except OSError as error:
-            print('项目文件权限设置失败：' + str(error), file=sys.stderr)
+            event('项目文件权限设置失败：' + str(error), file=sys.stderr)

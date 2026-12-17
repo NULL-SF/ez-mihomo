@@ -112,7 +112,7 @@ note() {
   local logfile="${NOTE_LOG:-$LOG}"
   printf '%s\n' "$*"
   mkdir -p "${ROOT}/log"
-  printf '%s [mihomo] %s\n' "$(date '+%Y/%m/%d %H:%M:%S')" "$*" >> "$logfile"
+  printf '%s [mihomo] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$logfile"
 }
 
 own_listener() {
@@ -165,12 +165,12 @@ kill_tree() {
 }
 
 cron_line() {
-  local service="${ROOT}/client.sh" logfile="$BOOT_LOG" logdir="${ROOT}/log" line
+  local service="${ROOT}/scripts/boot-log.sh" logfile="$BOOT_LOG" logdir="${ROOT}/log" line
   [[ "$ROOT" != *$'\n'* ]] || { printf '路径含换行符，无法登记 crontab。\n' >&2; return 1; }
   service="${service//\'/\'\\\'\'}"
   logfile="${logfile//\'/\'\\\'\'}"
   logdir="${logdir//\'/\'\\\'\'}"
-  printf -v line "@reboot sleep 20; mkdir -p '%s'; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash '%s' start >> '%s' 2>&1 < /dev/null # %s" \
+  printf -v line "@reboot sleep 20; mkdir -p '%s'; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash '%s' >> '%s' 2>&1 < /dev/null # %s" \
     "$logdir" "$service" "$logfile" "$MARK"
   # cron 即使在引号内也会解释百分号，需先转义。
   printf '%s\n' "${line//%/\\%}"
